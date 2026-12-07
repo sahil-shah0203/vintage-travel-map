@@ -1,0 +1,33 @@
+# Same engine, different story: a honeymoon map on a standard 24 x 18 inch print,
+# with the greener "sage" palette, haloed city names and a centred legend.
+
+title: Wherever You Go
+quote: Let's go everywhere.
+names: Maya & Leo
+established: 2023
+page: {width: 24, height: 18}
+palette: sage
+city_style: halo
+
+heart: {name: Santorini, lon: 25.432, lat: 36.393}
+places:
+  - {name: Amalfi, lon: 14.603, lat: 40.634}
+  - {name: Paris, lon: 2.352, lat: 48.857}
+  - {name: Marrakesh, lon: -7.981, lat: 31.630}
+  - {name: Maldives, lon: 73.509, lat: 4.175}
+  - {name: Tokyo, lon: 139.692, lat: 35.690}
+  - {name: Bora Bora, lon: -151.741, lat: -16.500}
+
+cities:
+  popular: true
+
+subdivisions:
+  labels: [AUS, CAN]
+  lines: [USA, CAN, AUS, BRA]
+
+legend:
+  title: Honeymoon
+  rows: [We Went, We'll Return, Someday]
+  blank_rows: 2
+  position: bottom-center
+credit: Gall Stereographic Projection

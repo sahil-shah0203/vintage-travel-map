@@ -1,0 +1,15 @@
+# environments and caches
+.venv/
+__pycache__/
+.cache/
+*.log
+
+# downloaded by `python -m atlas setup`
+data/
+fonts/
+
+# renders
+out/
+
+# your own private maps (real names and places) - never committed
+my_maps/

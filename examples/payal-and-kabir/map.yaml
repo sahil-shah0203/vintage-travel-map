@@ -1,0 +1,57 @@
+# A couple's travel map: the look of the original gift, with made-up names and places.
+#
+#   python -m atlas render examples/payal-and-kabir/map.yaml --draft   (quick preview)
+#   python -m atlas render examples/payal-and-kabir/map.yaml           (print files)
+
+title: The Places We'll Go
+quote: Not all who wander are lost.
+names: Payal & Kabir
+established: 2024
+
+# Print size in inches. The map always spans the full width; type stays the same size.
+page: {width: 21.1875, height: 15.1875}
+palette: classic            # classic | sage | seaglass | or a list of 6 hex colours
+
+# A tiny red heart marks the place it all started.
+heart: {name: Chicago, lon: -87.630, lat: 41.878}
+
+# Your places are always shown, even when a popular city nearby would otherwise win.
+places:
+  - {name: New York, lon: -74.006, lat: 40.713}
+  - {name: Seattle, lon: -122.332, lat: 47.606}
+  - {name: Austin, lon: -97.743, lat: 30.267}
+  - {name: Miami, lon: -80.192, lat: 25.762}
+  - {name: Lisbon, lon: -9.139, lat: 38.722}
+  - {name: Barcelona, lon: 2.173, lat: 41.385}
+  - {name: Kyoto, lon: 135.768, lat: 35.012}
+  - {name: Bali, lon: 115.189, lat: -8.409}
+  - {name: Cape Town, lon: 18.424, lat: -33.925}
+  - {name: Jaipur, lon: 75.787, lat: 26.912}
+
+# On a world map the US is small: show places there as faint pin dots, no names,
+# and leave off the country name (state codes still show).
+hide_names_in: [USA]
+
+# 'dots'  : a name that would cross a border or coastline becomes a faint pin dot
+# 'halo'  : names get a soft paper-coloured halo instead
+# 'plain' : always print the name
+city_style: dots
+
+cities:
+  popular: true             # add ~110 well-known travel destinations where they fit
+  exclude: [Las Vegas]
+  extra:
+    - {name: Udaipur, lon: 73.712, lat: 24.585}
+
+subdivisions:
+  labels: [USA, CAN, AUS]   # state / province codes
+  lines: [USA, CAN, AUS, IND]   # faint internal borders
+  us_offshore_column: [MA, NJ, MD]
+  us_skip_small: [VT, NH, RI, CT, DE, WV]
+
+legend:
+  title: Places
+  rows: [Been There, Been Together, Yet to Explore]
+  blank_rows: 3             # write-in rows with empty pin circles
+  position: bottom-left     # bottom-left | bottom-center
+credit: Gall Stereographic Projection
