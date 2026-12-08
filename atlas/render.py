@@ -59,7 +59,8 @@ def _draw_trace(ax, t, dropped):
     return patches
 
 
-def render(spec, out_dir, draft=False, trace=()):
+def render(spec, out_dir, draft=False, trace=(), stages=None):
+    """stages: optional (lon, lat) to snapshot that patch of map after each pipeline stage."""
     started = time.time()
     C.setup(*spec.page, palette=spec.palette)
     # Imported after setup(): these read page geometry.
@@ -88,6 +89,7 @@ def render(spec, out_dir, draft=False, trace=()):
                                    transform=background.transAxes, facecolor=C.OCEAN_WASH,
                                    alpha=C.OCEAN_BASE_ALPHA, lw=0, gid='ocean-wash'))
     background.set_axis_off()
+    snap = _stage_snapper(fig, out_dir, stages)
     ax = fig.add_axes([(C.WIDTH - C.MAP_WIDTH) / 2 / C.WIDTH, C.FINAL_MAP_BOTTOM / C.HEIGHT,
                        C.MAP_WIDTH / C.WIDTH, C.FINAL_MAP_HEIGHT / C.HEIGHT])
     ax.set_gid('layer-geography'); ax.set_axis_off(); ax.patch.set_alpha(0)
@@ -102,6 +104,19 @@ def render(spec, out_dir, draft=False, trace=()):
     ax.set_xlim(left, right); ax.set_ylim(bottom, top); ax.set_aspect('auto')
     canvas, xy = O.prepare_canvas(fig, ax, project)
     fig.canvas.draw()
+    if snap:
+        # Replay the layers already drawn, one stage at a time, then restore everything.
+        snap.xy = xy
+        layers = list(ax.patches) + list(ax.images)
+        for a in layers: a.set_visible(False)
+        snap('1-paper')
+        for p in ax.patches:
+            p.set_visible(p.get_gid().startswith(('country-', 'coastal-tint')))
+        snap('2-colour')
+        for p in ax.patches: p.set_visible(True)
+        snap('3-edge-tint')
+        for a in layers: a.set_visible(True)
+        snap('4-terrain')
 
     print('Placing type', flush=True)
     legend_c = O.legend_center(canvas, xy, ax, land, spec.legend_position)
@@ -119,6 +134,7 @@ def render(spec, out_dir, draft=False, trace=()):
     L.states(countries)
     L.city_labels(L.group('rest'), reserved=False)
     L.city_dots()
+    if snap: snap('5-type')
     footprints = list(L.footprints)
     parallel_labels, parallel_fps = parallels(ax, project, land, L.occupied_extents(), footprints)
     footprints += parallel_fps
@@ -136,6 +152,7 @@ def render(spec, out_dir, draft=False, trace=()):
         sub.difference(gap).plot(ax=ax, color='#887c65', linewidth=.2, alpha=.5, zorder=4, aspect=None)
         ax.collections[-1].set_gid('layer-subdivisions')
     ax.set_xlim(left, right); ax.set_ylim(bottom, top); ax.set_aspect('auto')
+    if snap: snap('6-linework')
 
     print('Ornaments', flush=True)
     O.draw_frame(canvas, xy)
@@ -144,6 +161,7 @@ def render(spec, out_dir, draft=False, trace=()):
     O.draw_hub_roses(canvas, xy)
     O.draw_legend(canvas, legend_c, spec)
     heart = O.draw_heart(canvas, xy, spec.heart) if spec.heart else None
+    if snap: snap('7-finished')
 
     print('Saving', flush=True)
     png = out_dir / ('draft.png' if draft else 'map.png')
@@ -176,6 +194,21 @@ def render(spec, out_dir, draft=False, trace=()):
                                          encoding='utf-8')
     print('Placed', ', '.join(f'{n} {k}' for k, n in report['counts'].items()), flush=True)
     return report
+
+
+def _stage_snapper(fig, out_dir, center):
+    """Save the same small patch of the poster after each stage (for the docs)."""
+    if not center:
+        return None
+    folder = Path(out_dir) / 'stages'
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def snap(name):
+        x, y = snap.xy(*center)
+        fig.savefig(folder / f'{name}.png', dpi=300, facecolor=C.PAPER,
+                    bbox_inches=Bbox.from_extents(x - 1.3, y - .85, x + 1.3, y + .85))
+        print('  stage', name, flush=True)
+    return snap
 
 
 def _lonlat(spec, labeller, name):

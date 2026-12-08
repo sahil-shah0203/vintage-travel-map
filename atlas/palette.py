@@ -56,5 +56,5 @@ def colors_for(countries):
             color = np.array(to_rgb(C.ANTARCTICA))
         colors.append(color)
     return colors, dict(algorithm='DSATUR; 2 km proximity; contrast and area-balanced palette',
-                       edges=sum(map(len,graph))//2, identical_neighbor_colors=conflicts,
+                       edges=sum(map(len,graph))//2, graph=[(codes[i], codes[j]) for i in range(len(shapes)) for j in graph[i] if j > i], identical_neighbor_colors=conflicts,
                        assignments={c: C.PALETTE[assigned[i]] for i,c in enumerate(codes)})

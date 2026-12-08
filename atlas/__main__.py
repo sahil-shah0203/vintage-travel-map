@@ -19,6 +19,8 @@ def main():
     r.add_argument('--draft', action='store_true', help='150 DPI preview only, no PDF/SVG')
     r.add_argument('--trace', nargs='*', default=[], metavar='CITY',
                    help='also save close-ups showing every position tried for these city names')
+    r.add_argument('--stages', nargs=2, type=float, metavar=('LON', 'LAT'),
+                   help='also save a close-up of this spot after every pipeline stage')
     args = parser.parse_args()
     from . import config as C
     os.environ.setdefault('MPLCONFIGDIR', str(C.CACHE / 'matplotlib'))
@@ -33,7 +35,7 @@ def main():
     if missing:
         raise SystemExit('Map data or fonts are missing. Run:  python -m atlas setup')
     out = Path(args.out) if args.out else C.ROOT / 'out' / spec.slug
-    render(spec, out, draft=args.draft, trace=args.trace)
+    render(spec, out, draft=args.draft, trace=args.trace, stages=args.stages)
     print('Done:', out)
 
 

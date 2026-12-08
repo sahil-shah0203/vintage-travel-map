@@ -38,6 +38,61 @@ Some other things it's good for:
 
 ---
 
+## Under the hood
+
+No Illustrator, no Figma, no tracing. The poster is about 1,900 lines of Python: GIS libraries to read and project real geographic data, a graph-colouring algorithm, raster processing for the terrain, and a collision-aware typesetter. Everything comes out of matplotlib as vectors.
+
+### The pipeline
+
+```mermaid
+flowchart LR
+    yaml["map.yaml<br/><i>your names + places</i>"] --> spec["spec.py<br/>validate settings"]
+    spec --> geom["config.py<br/>page geometry,<br/>solve map bounds"]
+    ne[("Natural Earth<br/>shapefiles<br/>+ relief raster")] --> geo
+    geom --> geo["geography.py<br/>load + project<br/>~250 countries"]
+    geo --> col["palette.py<br/>adjacency graph<br/>→ DSATUR colouring"]
+    geo --> ter["terrain.py<br/>reproject relief,<br/>paper + grain<br/><i>(cached)</i>"]
+    col --> fig["render.py<br/>matplotlib figure<br/>fills + edge tint"]
+    ter --> fig
+    fig --> lab["labels.py<br/>collision-aware<br/>type placement"]
+    lab --> lines["finishing.py<br/>linework minus<br/>text footprints"]
+    lines --> orn["ornaments.py<br/>frame, compass,<br/>legend, heart"]
+    orn --> out[/"PNG · PDF · SVG<br/>+ report.json"/]
+```
+
+### Watch a poster build itself
+
+`--stages LON LAT` snapshots one patch of the map after every stage of the pipeline. Here is Europe and the Mediterranean, from a blank sheet to the finished print:
+
+![Pipeline stages](docs/images/pipeline-stages.jpg)
+
+### Tech stack
+
+| Library | Job here |
+|---|---|
+| **GeoPandas** + **Shapely 2** | Country polygons, buffers, unions and intersections. Every label footprint is a Shapely polygon tested against borders and coastlines. `STRtree` spatial indexes find neighbouring countries; `polylabel` finds the most "inland" point to centre a name on. |
+| **pyproj** | Gall stereographic forward and inverse transforms, plus the Bering Strait cut. |
+| **rasterio** | Reads the 233-megapixel shaded-relief GeoTIFF, resamples it into the projected grid and rasterises land masks for the grain and paper layers. |
+| **NumPy** + **SciPy** | The terrain and paper maths: a Gaussian band-pass splits fine relief from broad highlands, a Euclidean distance transform keeps coastal lowlands deeper, and five octaves of seeded noise make the paper. |
+| **matplotlib** | The renderer. One 300 DPI figure, with every element a real artist. Saves the same figure as raster PNG, vector PDF and SVG with layer ids. |
+| **fontTools** | Cuts static Regular, Medium and Italic instances out of EB Garamond's variable font at setup. |
+| **Pillow** | Previews and the README figures. |
+| **PyYAML** + dataclasses | The settings file, with checks that catch typos ("unknown setting `plaette`"). |
+
+### By the numbers
+
+| | |
+|---|---|
+| Countries coloured | 242, on a graph of 329 borders, using 6 colours with no neighbours alike |
+| Labels placed automatically | about 300 (126 countries, 75 cities, 64 states, 30 seas, 8 oceans) |
+| Labels left out, each with a logged reason | about 100 (see `report.json`) |
+| Candidate positions tested per city | 16, each scored against every border and placed label |
+| Relief raster read | 21,600 × 10,800 px |
+| Output | 6,356 × 4,556 px PNG, plus a ~45 MB vector PDF |
+| Render time | ~4 min draft, ~5 min full, on a laptop |
+
+---
+
 ## Quick start
 
 Needs Python 3.11+ and about 400 MB of disk for the map data.
@@ -117,7 +172,12 @@ map.yaml ─► page geometry ─► countries, lakes ─► colouring ─► fi
 
 **Projection.** The world is drawn in the **Gall stereographic** projection, x = Rλ/√2 and y = R(1 + √2/2)·tan(φ/2). It's a compromise that keeps Greenland at about 40% of Africa's size (Mercator shows it as big as Africa) without the squashed look of equal-area maps. The map is cut in the Bering Strait so no continent is split. The page fixes the width, and the southern edge of the map is solved by bisection so it lands exactly on the frame. That's why Antarctica just peeks in along the bottom at any print size.
 
+![Projection comparison](docs/images/projections.jpg)
+
 **Colouring.** No two neighbouring countries share a colour. Countries are coloured with **DSATUR** graph colouring: always colour next the country whose neighbours already use the most different colours. The neighbour graph has 329 edges and counts countries within 2 km as touching, so slivers don't get missed. Among the colours still allowed, the code picks the one with the most contrast to its neighbours, and big countries are balanced across the palette so no single colour dominates. The fills are then faded toward the paper, and a soft band of each country's full colour runs along its borders.
+
+![Country adjacency graph](docs/images/adjacency-graph.jpg)
+<sub>The graph being coloured: one node per country, sized by how many neighbours it has. China (17 neighbours, counting Hong Kong and Macau) and Russia (14) are the most connected. Island nations are nodes with no edges.</sub>
 
 **Type placement** is the heart of it. Every label is measured as a *footprint* (its rendered, padded and rotated text box in map coordinates) and checked against a pixel collision list of everything already placed. Things are placed in priority order, so what matters most gets first pick:
 

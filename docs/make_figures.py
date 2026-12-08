@@ -2,6 +2,7 @@
 
   python -m atlas render examples/payal-and-kabir/map.yaml --trace Barcelona Paris Rome
   python -m atlas render examples/honeymoon/map.yaml
+  python -m atlas render examples/payal-and-kabir/map.yaml --draft --out out/stages-run --stages 18 43
   python docs/make_figures.py
 """
 import json
@@ -40,6 +41,110 @@ def crop(im, cx, cy, w, h, name, width=None):
     if width:
         out = out.resize((width, round(out.height * width / out.width)), Image.Resampling.LANCZOS)
     out.save(IMAGES / name, quality=88)
+
+
+INK, MUTED = '#4f4334', '#9a8f7c'
+
+
+def stages_strip(folder):
+    """The same patch of map after each pipeline stage, in a 4 x 2 grid."""
+    shots = sorted(folder.glob('*.png'))
+    if not shots:
+        return
+    captions = {'1-paper': 'paper texture + ocean wash', '2-colour': 'DSATUR country colours',
+                '3-edge-tint': 'border tint bands', '4-terrain': 'shaded relief + ink grain',
+                '5-type': 'type placement', '6-linework': 'linework broken around type',
+                '7-finished': 'finished'}
+    fig, axes = plt.subplots(2, 4, figsize=(16, 5.9), dpi=170)
+    for ax in axes.flat:
+        ax.set_axis_off()
+    for k, (ax, path) in enumerate(zip(axes.flat, shots)):
+        ax.imshow(Image.open(path))
+        ax.set_title(f'{k + 1}.  {captions.get(path.stem, path.stem)}', fontsize=11, color=INK, loc='left')
+    axes.flat[-1].text(.5, .5, 'python -m atlas render map.yaml\n--stages 18 43',
+                       ha='center', va='center', family='monospace', fontsize=11, color=MUTED,
+                       transform=axes.flat[-1].transAxes)
+    fig.tight_layout()
+    fig.savefig(IMAGES / 'pipeline-stages.jpg', facecolor='white', pil_kwargs={'quality': 88})
+    plt.close(fig)
+
+
+def adjacency_graph(spec):
+    """The neighbour graph the colouring runs on: one node per country, one edge per shared border."""
+    from atlas.geography import load, compound_path
+    from atlas.palette import colors_for
+    from atlas.projection import map_bounds
+    from matplotlib.patches import PathPatch
+    countries, _ = load()
+    colors, info = colors_for(countries)
+    left, bottom, right, top = map_bounds()
+    fig = plt.figure(figsize=(16, 16 * (top - bottom) / (right - left)), dpi=170, facecolor='white')
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_axis_off()
+    parts, color_of = {}, {}
+    for row, color in zip(countries.itertuples(), colors):
+        if row.ADM0_A3 == 'ATA':
+            continue
+        ax.add_patch(PathPatch(compound_path(row.geometry), facecolor=color, alpha=.35, edgecolor='white', lw=.3))
+        geoms = getattr(row.geometry, 'geoms', [row.geometry])
+        parts[row.ADM0_A3] = sorted(geoms, key=lambda g: -g.area)
+        color_of[row.ADM0_A3] = color
+    # One node per country (its biggest piece); an edge joins the two pieces that actually touch,
+    # so France meets Brazil in French Guiana rather than across the Atlantic.
+    node = {c: g[0].representative_point() for c, g in parts.items()}
+    extra = {}
+    degree = {}
+    for a, b in info['graph']:
+        if a not in parts or b not in parts:
+            continue
+        degree[a] = degree.get(a, 0) + 1; degree[b] = degree.get(b, 0) + 1
+        pa = min(parts[a], key=lambda g: g.distance(parts[b][0].union(parts[b][-1]) if len(parts[b]) > 1 else parts[b][0]))
+        pb = min(parts[b], key=lambda g: g.distance(pa))
+        pa = min(parts[a], key=lambda g: g.distance(pb))
+        ends = []
+        for code, piece in ((a, pa), (b, pb)):
+            if piece is parts[code][0]:
+                ends.append(node[code])
+            else:
+                pt = piece.representative_point(); extra.setdefault(code, []).append(pt); ends.append(pt)
+        ax.plot([ends[0].x, ends[1].x], [ends[0].y, ends[1].y], color=INK, lw=.45, alpha=.55, zorder=3)
+    for code, pt in node.items():
+        ax.scatter(pt.x, pt.y, s=6 + 5 * degree.get(code, 0), color=color_of[code], edgecolor=INK, lw=.5, zorder=4)
+    for code, pts in extra.items():
+        for pt in pts:
+            ax.scatter(pt.x, pt.y, s=10, color=color_of[code], edgecolor=INK, lw=.5, zorder=4)
+    ax.set_xlim(left, right); ax.set_ylim(bottom + .12 * (top - bottom), top)
+    ax.text(.012, .03, f'{len(countries)} countries  ·  {info["edges"]} borders  ·  6 colours  ·  0 neighbours alike',
+            transform=ax.transAxes, fontsize=13, color=INK,
+            bbox=dict(facecolor='white', edgecolor='none', pad=4), zorder=6)
+    fig.savefig(IMAGES / 'adjacency-graph.jpg', facecolor='white', pil_kwargs={'quality': 88})
+    plt.close(fig)
+
+
+def projections():
+    """Why Gall stereographic: Greenland vs Africa in three projections."""
+    import geopandas as gpd
+    from shapely.geometry import box as sbox
+    world = gpd.read_file(next((ROOT / 'data' / 'ne_50m_admin_0_countries').glob('*.shp')))
+    world = world[world.ADM0_A3 != 'ATA']
+    world = gpd.clip(world, sbox(-179.9, -60, 179.9, 83.8))
+    options = [('Mercator', 'EPSG:3857', 'web maps'), ('Gall stereographic', '+proj=gall', 'this project'),
+               ('Equal Earth', '+proj=eqearth', 'true areas')]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6), dpi=170)
+    for ax, (name, crs, note) in zip(axes, options):
+        w = world.to_crs(crs)
+        grl, afr = w[w.ADM0_A3 == 'GRL'], w[w.CONTINENT == 'Africa']
+        ratio = grl.area.sum() / afr.area.sum()
+        w.plot(ax=ax, color='#e2d8c3', edgecolor='white', lw=.2)
+        afr.plot(ax=ax, color='#c9a26b'); grl.plot(ax=ax, color='#5e7280')
+        ax.set_axis_off(); ax.set_aspect('equal'); ax.set_anchor('N')
+        bold = name == 'Gall stereographic'
+        ax.set_title(f'{name}  ({note})\nGreenland shown at {ratio:.0%} of Africa', fontsize=12,
+                     color=INK, fontweight='bold' if bold else 'normal')
+    fig.text(.5, .02, 'Real size: Greenland is 7% of Africa. Gall keeps the shapes familiar and the poles from ballooning.',
+             ha='center', fontsize=11, color=MUTED)
+    fig.tight_layout(rect=(0, .05, 1, 1))
+    fig.savefig(IMAGES / 'projections.jpg', facecolor='white', pil_kwargs={'quality': 88})
+    plt.close(fig)
 
 
 def main():
@@ -81,6 +186,9 @@ def main():
                    loc='lower center', ncol=4, frameon=False, fontsize=9)
         fig.tight_layout(rect=(0, .08, 1, 1))
         fig.savefig(IMAGES / 'label-placement.png', facecolor='white')
+    stages_strip(ROOT / 'out' / 'stages-run' / 'stages')
+    adjacency_graph(spec)
+    projections()
     print('Wrote', ', '.join(sorted(p.name for p in IMAGES.iterdir())))
 
 
